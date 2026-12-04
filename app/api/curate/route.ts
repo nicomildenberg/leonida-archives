@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
+import { sanitizeEnvValue } from "@/utils/supabase/env";
 
 const CURATION_MODELS = [
   "gemini-3.5-flash-lite",
@@ -41,12 +42,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const rawGeminiKey =
-      process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
-    const apiKey = rawGeminiKey
-      .trim()
-      .replace(/^['"]+|['"]+$/g, "")
-      .trim();
+    const apiKey =
+      sanitizeEnvValue(process.env.GEMINI_API_KEY) ||
+      sanitizeEnvValue(process.env.GOOGLE_API_KEY);
 
     if (!apiKey) {
       return NextResponse.json({
