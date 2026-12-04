@@ -288,6 +288,8 @@ export function GalleryGrid({ photos }: { photos: Photo[] }) {
                   "0"
                 )}`;
                 const locationText = entry.photo.location?.trim();
+                const isMultiSeries = (entry.photo.series_count ?? 1) > 1;
+                const seriesLabel = entry.photo.series_name?.trim();
 
                 return (
                   <button
@@ -297,6 +299,8 @@ export function GalleryGrid({ photos }: { photos: Photo[] }) {
                     aria-label={
                       entry.photo.title?.trim()
                         ? `Expand photograph ${badgeIndex}: ${entry.photo.title}`
+                        : seriesLabel
+                        ? `Expand ${seriesLabel} (${entry.photo.series_index}/${entry.photo.series_count})`
                         : `Expand photograph ${badgeIndex}`
                     }
                     style={
@@ -316,6 +320,7 @@ export function GalleryGrid({ photos }: { photos: Photo[] }) {
                       src={entry.photo.image_url}
                       alt={
                         entry.photo.title?.trim() ||
+                        seriesLabel ||
                         locationText ||
                         `Leonida screenshot ${badgeIndex}`
                       }
@@ -336,6 +341,25 @@ export function GalleryGrid({ photos }: { photos: Photo[] }) {
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/8 transition-all duration-300 group-hover:ring-2 group-hover:ring-[var(--spotlight-ring)]"
                     />
+
+                    {/* Discreet Series Cover / Continuity Badge (only when series has 2+ frames) */}
+                    {isMultiSeries && seriesLabel && (
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#0A0A0F]/80 backdrop-blur-md px-2.5 py-0.5 font-deco text-[12px] tracking-[0.09em] text-[#FFE4B5] transition-all duration-300 ease-out ${
+                          entry.photo.is_series_cover
+                            ? "opacity-90 group-hover:opacity-100"
+                            : "opacity-0 -translate-y-1 group-hover:opacity-100 group-hover:translate-y-0"
+                        }`}
+                      >
+                        <span className="truncate max-w-[180px]">
+                          {seriesLabel}
+                        </span>
+                        <span className="text-white/55">
+                          {entry.photo.series_index}/{entry.photo.series_count}
+                        </span>
+                      </span>
+                    )}
 
                     {/* Optional discreet region label on bottom-left */}
                     {locationText && (

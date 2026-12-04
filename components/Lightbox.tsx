@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useCallback, useState } from "react";
+import { useEffect, useCallback, useState, useMemo } from "react";
 import { createClient } from "@/utils/supabase/client";
 import type { Photo } from "@/types/database";
 
@@ -53,8 +53,22 @@ export function Lightbox({
     };
   }, [isOpen, onClose, goPrev, goNext]);
 
-  const activePhotoId =
-    isOpen && activeIndex !== null ? photos[activeIndex]?.id ?? null : null;
+  const activePhoto =
+    isOpen && activeIndex !== null ? photos[activeIndex] ?? null : null;
+  const activePhotoId = activePhoto?.id ?? null;
+
+  // All frames belonging to the same series (when 2+ frames share series_slug)
+  const seriesFrames = useMemo(() => {
+    const slug = activePhoto?.series_slug;
+    if (!slug) return [];
+    const matches: { photo: Photo; globalIndex: number }[] = [];
+    for (let i = 0; i < photos.length; i++) {
+      if (photos[i].series_slug === slug) {
+        matches.push({ photo: photos[i], globalIndex: i });
+      }
+    }
+    return matches.length > 1 ? matches : [];
+  }, [activePhoto?.series_slug, photos]);
 
   // Increment photo views in background once per browser session per photo
   useEffect(() => {
@@ -76,9 +90,9 @@ export function Lightbox({
     void supabase.rpc("increment_photo_views", { photo_id: activePhotoId });
   }, [activePhotoId]);
 
-  if (!isOpen || activeIndex === null) return null;
+  if (!isOpen || activeIndex === null || !activePhoto) return null;
 
-  const photo = photos[activeIndex];
+  const photo = activePhoto;
   const frameNumber = String(activeIndex + 1).padStart(2, "0");
   const totalFrames = String(photos.length).padStart(2, "0");
 
@@ -99,6 +113,8 @@ export function Lightbox({
             .trim()
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, "-")
+        : photo.series_slug
+        ? `${photo.series_slug}-${frameNumber}`
         : `leonida-${frameNumber}`;
 
       const link = document.createElement("a");
@@ -119,11 +135,11 @@ export function Lightbox({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={photo.title || `Frame ${frameNumber}`}
+      aria-label={photo.title || photo.series_name || `Frame ${frameNumber}`}
       className="fixed inset-0 z-50 overflow-hidden flex flex-col justify-between bg-[#0A0A0F]/95 backdrop-blur-xl text-[#FFF8EE]"
       onClick={onClose}
     >
-      {/* Dynamic Ambient Backlight (duplicated active photo with blur-3xl) */}
+      {/* Dynamic Ambient Backlight */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         key={`ambient-${photo.id}`}
@@ -138,10 +154,20 @@ export function Lightbox({
         className="relative z-10 flex items-center justify-between px-6 md:px-10 py-5"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Counter 01 / 09 */}
-        <span className="font-deco text-[18px] tracking-[0.14em] text-[#FFE4B5]">
-          {frameNumber} <span className="text-white/40">/</span> {totalFrames}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="font-deco text-[18px] tracking-[0.14em] text-[#FFE4B5]">
+            {frameNumber} <span className="text-white/40">/</span> {totalFrames}
+          </span>
+
+          {seriesFrames.length > 1 && photo.series_name && (
+            <span className="rounded-lg border border-white/15 bg-white/8 px-2.5 py-0.5 font-deco text-[13px] tracking-[0.1em] text-[#FFE4B5]">
+              {photo.series_name}{" "}
+              <span className="text-white/55">
+                • {photo.series_index}/{seriesFrames.length}
+              </span>
+            </span>
+          )}
+        </div>
 
         {/* Download Original + Close */}
         <div className="flex items-center gap-2.5">
@@ -219,8 +245,15 @@ export function Lightbox({
           <img
             key={photo.id}
             src={photo.image_url}
-            alt={photo.title || photo.location || `Leonida frame ${frameNumber}`}
-            className="animate-lightbox-image max-h-[78vh] max-w-[92vw] sm:max-w-[85vw] w-auto h-auto object-contain rounded-xl select-none shadow-[0_28px_90px_rgba(0,0,0,0.85)]"
+            alt={
+              photo.title ||
+              photo.series_name ||
+              photo.location ||
+              `Leonida frame ${frameNumber}`
+            }
+            className={`animate-lightbox-image ${
+              seriesFrames.length > 1 ? "max-h-[70vh]" : "max-h-[78vh]"
+            } max-w-[92vw] sm:max-w-[85vw] w-auto h-auto object-contain rounded-xl select-none shadow-[0_28px_90px_rgba(0,0,0,0.85)]`}
           />
         </div>
 
@@ -250,12 +283,42 @@ export function Lightbox({
         )}
       </div>
 
-      {/* Discrete Bottom Metadata */}
+      {/* Discrete Bottom Metadata + Interactive Series Carousel */}
       <div
-        className="relative z-10 px-6 md:px-10 py-5 min-h-[56px] flex items-center"
+        className="relative z-10 px-6 md:px-10 py-4 flex flex-col gap-3"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-full border-t border-white/10 pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        {seriesFrames.length > 1 && (
+          <div className="flex items-center justify-center gap-2 overflow-x-auto py-1">
+            {seriesFrames.map((item, idx) => {
+              const isCurrent = item.photo.id === photo.id;
+              return (
+                <button
+                  key={item.photo.id}
+                  type="button"
+                  onClick={() => onChangeIndex(item.globalIndex)}
+                  aria-label={`View series frame ${idx + 1} of ${
+                    seriesFrames.length
+                  }`}
+                  className={`relative h-12 w-16 shrink-0 overflow-hidden rounded-md border transition-all cursor-pointer ${
+                    isCurrent
+                      ? "border-[#FFB703] ring-2 ring-[#FFB703]/45 scale-105 opacity-100"
+                      : "border-white/15 opacity-55 hover:opacity-90"
+                  }`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.photo.image_url}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="w-full border-t border-white/10 pt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {photo.location?.trim() && (
               <span className="font-deco text-[15px] tracking-[0.1em] text-[#FFE4B5]">
@@ -267,11 +330,20 @@ export function Lightbox({
                 {photo.location?.trim() ? `— ${photo.title}` : photo.title}
               </span>
             )}
-            {!photo.location?.trim() && !photo.title?.trim() && (
-              <span className="font-deco text-[14px] tracking-[0.12em] text-white/50">
-                {"STATE OF LEONIDA // SCREENSHOT"}
-              </span>
-            )}
+            {!photo.location?.trim() &&
+              !photo.title?.trim() &&
+              photo.series_name?.trim() && (
+                <span className="font-deco text-[14px] tracking-[0.12em] text-white/75">
+                  {photo.series_name}
+                </span>
+              )}
+            {!photo.location?.trim() &&
+              !photo.title?.trim() &&
+              !photo.series_name?.trim() && (
+                <span className="font-deco text-[14px] tracking-[0.12em] text-white/50">
+                  {"STATE OF LEONIDA // SCREENSHOT"}
+                </span>
+              )}
           </div>
 
           {photo.caption?.trim() && (

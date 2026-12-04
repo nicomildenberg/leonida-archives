@@ -13,7 +13,14 @@ export interface Photo {
   ai_score: number;
   views_count: number;
   series_tag: string | null;
+  series_slug: string | null;
+  series_name: string | null;
+  ai_summary: string | null;
   created_at: string;
+  // Computed presentation metadata on grouped gallery feeds
+  series_count?: number;
+  series_index?: number;
+  is_series_cover?: boolean;
 }
 
 export type Json =
@@ -33,6 +40,7 @@ export type Database = {
       photos: {
         Row: {
           ai_score: number;
+          ai_summary: string | null;
           aspect_ratio: string;
           caption: string | null;
           created_at: string;
@@ -41,6 +49,8 @@ export type Database = {
           image_url: string;
           is_hero: boolean;
           location: string | null;
+          series_name: string | null;
+          series_slug: string | null;
           series_tag: string | null;
           title: string;
           views_count: number;
@@ -49,6 +59,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           ai_score?: number;
+          ai_summary?: string | null;
           aspect_ratio?: string;
           caption?: string | null;
           created_at?: string;
@@ -57,6 +68,8 @@ export type Database = {
           image_url: string;
           is_hero?: boolean;
           location?: string | null;
+          series_name?: string | null;
+          series_slug?: string | null;
           series_tag?: string | null;
           title?: string;
           views_count?: number;
@@ -64,6 +77,7 @@ export type Database = {
         };
         Update: {
           ai_score?: number;
+          ai_summary?: string | null;
           aspect_ratio?: string;
           caption?: string | null;
           created_at?: string;
@@ -72,6 +86,8 @@ export type Database = {
           image_url?: string;
           is_hero?: boolean;
           location?: string | null;
+          series_name?: string | null;
+          series_slug?: string | null;
           series_tag?: string | null;
           title?: string;
           views_count?: number;

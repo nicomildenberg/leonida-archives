@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { getSupabaseEnv } from "@/utils/supabase/env";
+import { resolveSeriesIdentity } from "@/utils/series";
 import { Header } from "@/components/Header";
 import { GalleryGrid } from "@/components/GalleryGrid";
 import { Footer } from "@/components/Footer";
@@ -24,7 +25,10 @@ function computeEffectiveScore(photo: Photo): number {
 function sortBySeriesAndPopularity(photos: Photo[]): Photo[] {
   interface PhotoCluster {
     key: string;
+    seriesSlug: string | null;
+    seriesName: string | null;
     maxEffectiveScore: number;
+    totalEffectiveScore: number;
     latestCreatedAt: string;
     items: Photo[];
   }
@@ -34,55 +38,84 @@ function sortBySeriesAndPopularity(photos: Photo[]): Photo[] {
 
   for (const photo of photos) {
     const score = computeEffectiveScore(photo);
-    const normalizedTag = photo.series_tag?.trim().toLowerCase() || null;
+    const { slug, name } = resolveSeriesIdentity(photo);
 
-    if (normalizedTag) {
-      const existing = seriesMap.get(normalizedTag);
+    if (slug) {
+      const existing = seriesMap.get(slug);
       if (existing) {
         existing.items.push(photo);
+        existing.totalEffectiveScore += score;
         if (score > existing.maxEffectiveScore) {
           existing.maxEffectiveScore = score;
         }
         if (photo.created_at > existing.latestCreatedAt) {
           existing.latestCreatedAt = photo.created_at;
         }
+        if (!existing.seriesName && name) {
+          existing.seriesName = name;
+        }
       } else {
         const cluster: PhotoCluster = {
-          key: `series:${normalizedTag}`,
+          key: `series:${slug}`,
+          seriesSlug: slug,
+          seriesName: name,
           maxEffectiveScore: score,
+          totalEffectiveScore: score,
           latestCreatedAt: photo.created_at,
           items: [photo],
         };
-        seriesMap.set(normalizedTag, cluster);
+        seriesMap.set(slug, cluster);
         clusters.push(cluster);
       }
     } else {
       clusters.push({
         key: `single:${photo.id}`,
+        seriesSlug: null,
+        seriesName: null,
         maxEffectiveScore: score,
+        totalEffectiveScore: score,
         latestCreatedAt: photo.created_at,
         items: [photo],
       });
     }
   }
 
+  // Inside each series, place the highest-scored photo FIRST as the main cover,
+  // followed contiguously by the remaining shots in descending score order.
   for (const cluster of clusters) {
     if (cluster.items.length > 1) {
       cluster.items.sort((a, b) => {
-        const diff = computeEffectiveScore(b) - computeEffectiveScore(a);
-        if (diff !== 0) return diff;
+        const effDiff = computeEffectiveScore(b) - computeEffectiveScore(a);
+        if (effDiff !== 0) return effDiff;
+        const aiDiff = (b.ai_score ?? 50) - (a.ai_score ?? 50);
+        if (aiDiff !== 0) return aiDiff;
         return b.created_at.localeCompare(a.created_at);
       });
     }
   }
 
+  // Order groups across the gallery by the highest effective score in each group
   clusters.sort((a, b) => {
-    const scoreDiff = b.maxEffectiveScore - a.maxEffectiveScore;
-    if (scoreDiff !== 0) return scoreDiff;
+    const maxDiff = b.maxEffectiveScore - a.maxEffectiveScore;
+    if (maxDiff !== 0) return maxDiff;
+    const avgA = a.totalEffectiveScore / a.items.length;
+    const avgB = b.totalEffectiveScore / b.items.length;
+    if (avgB !== avgA) return avgB - avgA;
     return b.latestCreatedAt.localeCompare(a.latestCreatedAt);
   });
 
-  return clusters.flatMap((c) => c.items);
+  return clusters.flatMap((cluster) => {
+    const count = cluster.items.length;
+    return cluster.items.map((item, idx) => ({
+      ...item,
+      series_slug: cluster.seriesSlug,
+      series_name: cluster.seriesName,
+      series_tag: cluster.seriesSlug,
+      series_count: count,
+      series_index: idx + 1,
+      is_series_cover: count > 1 && idx === 0,
+    }));
+  });
 }
 
 async function getOrderedPhotos(): Promise<Photo[]> {
@@ -121,6 +154,9 @@ async function getOrderedPhotos(): Promise<Photo[]> {
       ai_score: typeof row.ai_score === "number" ? row.ai_score : 50,
       views_count: typeof row.views_count === "number" ? row.views_count : 0,
       series_tag: row.series_tag ?? null,
+      series_slug: row.series_slug ?? null,
+      series_name: row.series_name ?? null,
+      ai_summary: row.ai_summary ?? null,
       created_at: row.created_at,
     }));
 

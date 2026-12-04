@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { getSupabaseEnv } from "@/utils/supabase/env";
+import { resolveSeriesIdentity } from "@/utils/series";
 import { Header } from "@/components/Header";
 import { AdminLogin } from "@/components/AdminLogin";
 import { AdminDashboard } from "@/components/AdminDashboard";
@@ -50,21 +51,27 @@ async function loadAdminState(): Promise<AdminSessionData> {
       console.error("[AdminPage] Failed to load photos:", error.message);
     }
 
-    const photos: Photo[] = (data ?? []).map((row) => ({
-      id: row.id,
-      image_url: row.image_url,
-      title: row.title ?? "",
-      location: row.location ?? null,
-      caption: row.caption ?? null,
-      aspect_ratio: normalizeAspectRatio(row.aspect_ratio),
-      is_hero: Boolean(row.is_hero),
-      width: row.width ?? null,
-      height: row.height ?? null,
-      ai_score: typeof row.ai_score === "number" ? row.ai_score : 50,
-      views_count: typeof row.views_count === "number" ? row.views_count : 0,
-      series_tag: row.series_tag ?? null,
-      created_at: row.created_at,
-    }));
+    const photos: Photo[] = (data ?? []).map((row) => {
+      const { slug, name } = resolveSeriesIdentity(row);
+      return {
+        id: row.id,
+        image_url: row.image_url,
+        title: row.title ?? "",
+        location: row.location ?? null,
+        caption: row.caption ?? null,
+        aspect_ratio: normalizeAspectRatio(row.aspect_ratio),
+        is_hero: Boolean(row.is_hero),
+        width: row.width ?? null,
+        height: row.height ?? null,
+        ai_score: typeof row.ai_score === "number" ? row.ai_score : 50,
+        views_count: typeof row.views_count === "number" ? row.views_count : 0,
+        series_tag: slug,
+        series_slug: slug,
+        series_name: name,
+        ai_summary: row.ai_summary ?? null,
+        created_at: row.created_at,
+      };
+    });
 
     return {
       configured: true,
