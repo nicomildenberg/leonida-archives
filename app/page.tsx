@@ -1,12 +1,14 @@
 import { Suspense } from "react";
-import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
+import { getSupabaseEnv } from "@/utils/supabase/env";
 import { Header } from "@/components/Header";
 import { GalleryGrid } from "@/components/GalleryGrid";
 import { Footer } from "@/components/Footer";
 import { CustomCursor } from "@/components/CustomCursor";
 import type { AspectRatio, Photo } from "@/types/database";
+
+export const dynamic = "force-dynamic";
 
 function normalizeAspectRatio(value: string | null | undefined): AspectRatio {
   if (value === "square" || value === "portrait" || value === "wide") {
@@ -64,7 +66,6 @@ function sortBySeriesAndPopularity(photos: Photo[]): Photo[] {
     }
   }
 
-  // Sort photos within each series by individual effectiveScore desc, then newest first
   for (const cluster of clusters) {
     if (cluster.items.length > 1) {
       cluster.items.sort((a, b) => {
@@ -75,7 +76,6 @@ function sortBySeriesAndPopularity(photos: Photo[]): Photo[] {
     }
   }
 
-  // Sort clusters descending by highest effectiveScore in the group (tie-break by newest)
   clusters.sort((a, b) => {
     const scoreDiff = b.maxEffectiveScore - a.maxEffectiveScore;
     if (scoreDiff !== 0) return scoreDiff;
@@ -86,32 +86,49 @@ function sortBySeriesAndPopularity(photos: Photo[]): Photo[] {
 }
 
 async function getOrderedPhotos(): Promise<Photo[]> {
-  await io();
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
+  const { isValid } = getSupabaseEnv();
+  if (!isValid) {
+    console.warn(
+      "[HomePage] Supabase environment variables are missing or invalid."
+    );
+    return [];
+  }
 
-  const { data } = await supabase
-    .from("photos")
-    .select("*")
-    .order("created_at", { ascending: false });
+  try {
+    const cookieStore = await cookies();
+    const supabase = createClient(cookieStore);
 
-  const rawPhotos: Photo[] = (data ?? []).map((row) => ({
-    id: row.id,
-    image_url: row.image_url,
-    title: row.title ?? "",
-    location: row.location ?? null,
-    caption: row.caption ?? null,
-    aspect_ratio: normalizeAspectRatio(row.aspect_ratio),
-    is_hero: Boolean(row.is_hero),
-    width: row.width ?? null,
-    height: row.height ?? null,
-    ai_score: typeof row.ai_score === "number" ? row.ai_score : 50,
-    views_count: typeof row.views_count === "number" ? row.views_count : 0,
-    series_tag: row.series_tag ?? null,
-    created_at: row.created_at,
-  }));
+    const { data, error } = await supabase
+      .from("photos")
+      .select("*")
+      .order("created_at", { ascending: false });
 
-  return sortBySeriesAndPopularity(rawPhotos);
+    if (error) {
+      console.error("[HomePage] Failed to fetch photos:", error.message);
+      return [];
+    }
+
+    const rawPhotos: Photo[] = (data ?? []).map((row) => ({
+      id: row.id,
+      image_url: row.image_url,
+      title: row.title ?? "",
+      location: row.location ?? null,
+      caption: row.caption ?? null,
+      aspect_ratio: normalizeAspectRatio(row.aspect_ratio),
+      is_hero: Boolean(row.is_hero),
+      width: row.width ?? null,
+      height: row.height ?? null,
+      ai_score: typeof row.ai_score === "number" ? row.ai_score : 50,
+      views_count: typeof row.views_count === "number" ? row.views_count : 0,
+      series_tag: row.series_tag ?? null,
+      created_at: row.created_at,
+    }));
+
+    return sortBySeriesAndPopularity(rawPhotos);
+  } catch (err) {
+    console.error("[HomePage] Unexpected error fetching photos:", err);
+    return [];
+  }
 }
 
 async function GalleryContent() {
