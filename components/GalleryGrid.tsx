@@ -41,7 +41,7 @@ function getTargetRowHeight(containerWidth: number): number {
 /**
  * Packs mobile (< md) cards into a balanced 2-column grid where every row sums
  * to exactly 2 columns — zero orphan half-rows, zero squeezed trailing items,
- * and 100% edge-to-edge card fill.
+ * and 100% edge-to-edge card fill. Series grouping works purely internally.
  */
 function computeMobileCards(items: IndexedPhoto[]): MobileCardSpec[] {
   const cards: MobileCardSpec[] = [];
@@ -49,7 +49,6 @@ function computeMobileCards(items: IndexedPhoto[]): MobileCardSpec[] {
 
   const isWide = (item: IndexedPhoto) => item.ratio > 1.15;
 
-  // Count consecutive non-wide frames belonging to the same series starting at idx
   const countSeriesPortraitRun = (startIdx: number): number => {
     const slug = items[startIdx]?.photo.series_slug;
     if (!slug || (items[startIdx]?.photo.series_count ?? 1) <= 1) return 0;
@@ -75,8 +74,8 @@ function computeMobileCards(items: IndexedPhoto[]): MobileCardSpec[] {
       continue;
     }
 
-    // 2. Cover of an odd-length portrait series (e.g. 5 Cheetah frames) ->
-    //    promote cover to full-width hero so remaining (4) frames pair cleanly 2+2
+    // 2. Cover of an odd-length portrait series -> full-width lead frame so
+    //    remaining frames in that series pair symmetrically 2-by-2
     if (current.photo.is_series_cover) {
       const runLen = countSeriesPortraitRun(i);
       if (runLen >= 3 && runLen % 2 === 1) {
@@ -90,8 +89,7 @@ function computeMobileCards(items: IndexedPhoto[]): MobileCardSpec[] {
       }
     }
 
-    // 3. Pair two consecutive non-wide frames side-by-side (unless the second
-    //    frame is itself an odd-length series cover that wants full width)
+    // 3. Pair two consecutive non-wide frames side-by-side
     const next = items[i + 1];
     const nextWantsFullWidthCover =
       next &&
@@ -122,8 +120,7 @@ function computeMobileCards(items: IndexedPhoto[]): MobileCardSpec[] {
       continue;
     }
 
-    // 4. Standalone odd portrait (before a wide card or last item in feed) ->
-    //    expand to col-span-2 so no empty column ever appears beside it
+    // 4. Standalone odd portrait -> expand to col-span-2 so no empty column appears
     cards.push({
       entry: current,
       span2: true,
@@ -358,13 +355,11 @@ export function GalleryGrid({ photos }: { photos: Photo[] }) {
 
   return (
     <>
-      {/* MOBILE GRID (< md): Balanced 2-col layout, 100% edge-to-edge object-cover, zero orphan gaps */}
+      {/* MOBILE GRID (< md): Balanced 2-col layout, 100% edge-to-edge object-cover, zero tags */}
       <div className="grid grid-cols-2 gap-3 w-full md:hidden">
         {mobileCards.map(({ entry, span2, aspectClass }) => {
           const badgeIndex = `#${String(entry.index + 1).padStart(2, "0")}`;
           const locationText = entry.photo.location?.trim();
-          const isMultiSeries = (entry.photo.series_count ?? 1) > 1;
-          const seriesLabel = entry.photo.series_name?.trim();
 
           return (
             <button
@@ -374,8 +369,6 @@ export function GalleryGrid({ photos }: { photos: Photo[] }) {
               aria-label={
                 entry.photo.title?.trim()
                   ? `Expand photograph ${badgeIndex}: ${entry.photo.title}`
-                  : seriesLabel
-                  ? `Expand ${seriesLabel} (${entry.photo.series_index}/${entry.photo.series_count})`
                   : `Expand photograph ${badgeIndex}`
               }
               className={`${
@@ -387,7 +380,6 @@ export function GalleryGrid({ photos }: { photos: Photo[] }) {
                 src={entry.photo.image_url}
                 alt={
                   entry.photo.title?.trim() ||
-                  seriesLabel ||
                   locationText ||
                   `Leonida screenshot ${badgeIndex}`
                 }
@@ -401,35 +393,12 @@ export function GalleryGrid({ photos }: { photos: Photo[] }) {
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/10"
               />
-
-              {/* Series Cover Badge on Mobile: cleanly padded & truncated inside card bounds */}
-              {isMultiSeries && seriesLabel && entry.photo.is_series_cover && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-2.5 left-2.5 max-w-[calc(100%-20px)] inline-flex items-center gap-1.5 overflow-hidden rounded-lg border border-white/15 bg-[#0A0A0F]/80 backdrop-blur-md px-2.5 py-1 font-deco text-[11px] leading-none tracking-[0.08em] text-[#FFE4B5]"
-                >
-                  <span className="min-w-0 truncate">{seriesLabel}</span>
-                  <span className="shrink-0 text-white/60">
-                    {entry.photo.series_index}/{entry.photo.series_count}
-                  </span>
-                </span>
-              )}
-
-              {/* Compact frame counter pill on companion frames of a multi-photo series */}
-              {isMultiSeries && !entry.photo.is_series_cover && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-2 left-2 inline-flex items-center rounded-md border border-white/15 bg-[#0A0A0F]/75 backdrop-blur-md px-2 py-0.5 font-deco text-[10px] leading-none tracking-[0.08em] text-white/80"
-                >
-                  {entry.photo.series_index}/{entry.photo.series_count}
-                </span>
-              )}
             </button>
           );
         })}
       </div>
 
-      {/* DESKTOP JUSTIFIED GRID (>= md): 100% intact */}
+      {/* DESKTOP JUSTIFIED GRID (>= md): 100% intact, zero public series badges */}
       <div
         ref={containerRef}
         className="spotlight-gallery hidden md:flex w-full flex-col"
@@ -452,8 +421,6 @@ export function GalleryGrid({ photos }: { photos: Photo[] }) {
                   "0"
                 )}`;
                 const locationText = entry.photo.location?.trim();
-                const isMultiSeries = (entry.photo.series_count ?? 1) > 1;
-                const seriesLabel = entry.photo.series_name?.trim();
 
                 return (
                   <button
@@ -463,8 +430,6 @@ export function GalleryGrid({ photos }: { photos: Photo[] }) {
                     aria-label={
                       entry.photo.title?.trim()
                         ? `Expand photograph ${badgeIndex}: ${entry.photo.title}`
-                        : seriesLabel
-                        ? `Expand ${seriesLabel} (${entry.photo.series_index}/${entry.photo.series_count})`
                         : `Expand photograph ${badgeIndex}`
                     }
                     style={
@@ -484,7 +449,6 @@ export function GalleryGrid({ photos }: { photos: Photo[] }) {
                       src={entry.photo.image_url}
                       alt={
                         entry.photo.title?.trim() ||
-                        seriesLabel ||
                         locationText ||
                         `Leonida screenshot ${badgeIndex}`
                       }
@@ -505,23 +469,6 @@ export function GalleryGrid({ photos }: { photos: Photo[] }) {
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/8 transition-all duration-300 group-hover:ring-2 group-hover:ring-[var(--spotlight-ring)]"
                     />
-
-                    {/* Discreet Series Cover / Continuity Badge (only when series has 2+ frames) */}
-                    {isMultiSeries && seriesLabel && (
-                      <span
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute top-3 left-3 max-w-[calc(100%-24px)] inline-flex items-center gap-1.5 overflow-hidden rounded-lg border border-white/15 bg-[#0A0A0F]/80 backdrop-blur-md px-2.5 py-0.5 font-deco text-[12px] tracking-[0.09em] text-[#FFE4B5] transition-all duration-300 ease-out ${
-                          entry.photo.is_series_cover
-                            ? "opacity-90 group-hover:opacity-100"
-                            : "opacity-0 -translate-y-1 group-hover:opacity-100 group-hover:translate-y-0"
-                        }`}
-                      >
-                        <span className="min-w-0 truncate">{seriesLabel}</span>
-                        <span className="shrink-0 text-white/55">
-                          {entry.photo.series_index}/{entry.photo.series_count}
-                        </span>
-                      </span>
-                    )}
 
                     {/* Optional discreet region label on bottom-left */}
                     {locationText && (

@@ -109,8 +109,9 @@ function sortBySeriesAndPopularity(photos: Photo[]): Photo[] {
     return cluster.items.map((item, idx) => ({
       ...item,
       series_slug: cluster.seriesSlug,
-      series_name: cluster.seriesName,
-      series_tag: cluster.seriesSlug,
+      series_name: null,
+      series_tag: null,
+      ai_summary: null,
       series_count: count,
       series_index: idx + 1,
       is_series_cover: count > 1 && idx === 0,
