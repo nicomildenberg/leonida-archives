@@ -197,7 +197,7 @@ export default function HomePage() {
       {/* Full-Width Justified Photo Grid ordered by Series + Effective Popularity */}
       <section
         aria-label="Leonida Photographs"
-        className="w-full px-5 md:px-8 mt-8 md:mt-10"
+        className="w-full px-4 sm:px-5 md:px-8 mt-5 md:mt-10"
       >
         <Suspense fallback={<GallerySkeleton />}>
           <GalleryContent />

@@ -6,7 +6,7 @@ export function Footer() {
   };
 
   return (
-    <footer className="w-full px-5 md:px-8 pt-16 pb-10">
+    <footer className="w-full px-4 sm:px-5 md:px-8 pt-12 md:pt-16 pb-8 md:pb-10">
       <div className="border-t border-[var(--border-subtle)] pt-6 flex items-center justify-between gap-4">
         <span className="font-deco text-[15px] tracking-[0.14em] text-[var(--text-secondary)]">
           {"STATE OF LEONIDA // ARCHIVE"}
